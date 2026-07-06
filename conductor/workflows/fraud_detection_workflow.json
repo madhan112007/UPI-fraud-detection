@@ -1,0 +1,110 @@
+{
+  "name": "fraud_detection_workflow",
+  "description": "GuardianAI Fraud Detection Workflow",
+  "version": 1,
+  "tasks": [
+    {
+      "name": "anomaly_detection_task",
+      "taskReferenceName": "anomaly_task",
+      "type": "HTTP",
+      "inputParameters": {
+        "http_request": {
+          "uri": "https://pec-agent3.onrender.com/analyze",
+          "method": "POST",
+          "body": "${workflow.input.transactionData}",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "connectionTimeoutMillis": 5000,
+          "readTimeoutMillis": 10000
+        }
+      }
+    },
+    {
+      "name": "transaction_monitoring_task",
+      "taskReferenceName": "monitoring_task",
+      "type": "HTTP",
+      "inputParameters": {
+        "http_request": {
+          "uri": "https://guardian-ai-trans-monitor.onrender.com/monitor",
+          "method": "POST",
+          "body": "${workflow.input.transactionData}",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "connectionTimeoutMillis": 5000,
+          "readTimeoutMillis": 10000
+        }
+      }
+    },
+    {
+      "name": "risk_scoring_task",
+      "taskReferenceName": "risk_task",
+      "type": "HTTP",
+      "inputParameters": {
+        "http_request": {
+          "uri": "https://pec-risk-a3.onrender.com/score",
+          "method": "POST",
+          "body": {
+            "transactionData": "${workflow.input.transactionData}",
+            "anomalyScore": "${anomaly_task.output.response.body.score}",
+            "monitoringResult": "${monitoring_task.output.response.body.result}"
+          },
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "connectionTimeoutMillis": 5000,
+          "readTimeoutMillis": 10000
+        }
+      }
+    },
+    {
+      "name": "alert_block_task",
+      "taskReferenceName": "decision_task",
+      "type": "HTTP",
+      "inputParameters": {
+        "http_request": {
+          "uri": "https://alert-block-agent.onrender.com/decision",
+          "method": "POST",
+          "body": {
+            "transaction_id": "${workflow.input.transactionData.transactionId}",
+            "merchant_id": "${workflow.input.transactionData.merchantId}",
+            "amount": "${workflow.input.transactionData.amount}",
+            "risk_score": "${risk_task.output.response.body.riskScore}",
+            "customer_contact": {
+              "phone": "+919999999999",
+              "email": "customer@example.com"
+            },
+            "merchant_contact": {
+              "phone": "+919999999998",
+              "email": "merchant@example.com"
+            },
+            "metadata": {
+              "device_id": "${workflow.input.transactionData.deviceId}",
+              "ip": "127.0.0.1",
+              "timestamp": "${workflow.input.transactionData.timestamp}",
+              "reason_codes": []
+            }
+          },
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "connectionTimeoutMillis": 5000,
+          "readTimeoutMillis": 10000
+        }
+      }
+    }
+  ],
+  "outputParameters": {
+    "finalDecision": "${decision_task.output.response.body.action}",
+    "riskScore": "${risk_task.output.response.body.riskScore}",
+    "anomalyScore": "${anomaly_task.output.response.body.score}",
+    "monitoringResult": "${monitoring_task.output.response.body.status}",
+    "alertLevel": "${decision_task.output.response.body.message}"
+  },
+  "schemaVersion": 2,
+  "restartable": true,
+  "workflowStatusListenerEnabled": false,
+  "timeoutPolicy": "ALERT_ONLY",
+  "timeoutSeconds": 30
+}
